@@ -16,12 +16,13 @@
         "--volume=${localEnv:XDG_RUNTIME_DIR}/${localEnv:WAYLAND_DISPLAY}:${localEnv:XDG_RUNTIME_DIR}/${localEnv:WAYLAND_DISPLAY}",
         "--volume=${localEnv:XDG_RUNTIME_DIR}/bus:${localEnv:XDG_RUNTIME_DIR}/bus",
         "--volume=${localEnv:XDG_RUNTIME_DIR}/at-spi:${localEnv:XDG_RUNTIME_DIR}/at-spi",
+        // Every GPU Mesa drives (Intel, AMD, Apple Silicon under Asahi, nouveau).
         "--device=/dev/dri",
-        // The proprietary NVIDIA driver: Mesa can't drive it, so without this GTK renders
-        // in software (llvmpipe). Needs nvidia-container-toolkit's CDI spec on the host
-        // (docs/dev-environment.md, "GPU"); the container won't start without it, so
-        // delete this line on a host with no NVIDIA GPU.
-        "--device=nvidia.com/gpu=all",
+        // An extra device from the host environment, for a GPU Mesa can't drive. On the
+        // proprietary NVIDIA driver set MOMENTS_GPU_DEVICE=nvidia.com/gpu=all where VS Code
+        // is started; it needs nvidia-container-toolkit's CDI spec on the host
+        // (docs/dev-environment.md, "GPU"). Unset, it repeats /dev/dri, which Podman accepts.
+        "--device=${localEnv:MOMENTS_GPU_DEVICE:/dev/dri}",
 
         // SELinux: the confined container_t domain may not connect to the compositor's or
         // the bus's socket, and no stock container type allows only that. Relabelling the
@@ -62,6 +63,9 @@
         // The host's gh token sits in its keyring, out of reach. Run `gh auth login` once
         // inside; the volume keeps it across rebuilds.
         "source=moments-gh,target=/home/vscode/.config/gh,type=volume",
+        // Claude Code's settings, sign-in and memory (CLAUDE_CONFIG_DIR in the
+        // Containerfile). Sign in once inside: the host's ~/.claude isn't shared.
+        "source=moments-claude,target=/home/vscode/.claude,type=volume",
         // Photos to import from (test photos in ~/Pictures/Test), read-only and at the
         // host path, so a referenced-mode library records the same paths here as in
         // the Flatpak. No relabel needed: label=disable above.

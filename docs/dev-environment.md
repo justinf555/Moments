@@ -22,12 +22,12 @@ The Makefile picks the right one: inside the dev container (`MOMENTS_DEVCONTAINE
 
 Open the repository in VS Code and choose **Reopen in Container**. The setup follows the gtk-widgets field guide's container, built for rootless Podman on an SELinux-enforcing Fedora host:
 
-- **Image:** Fedora 44 with rustup Rust (pinned to the SDK's version), the `-devel` packages for GTK, libadwaita, GStreamer, libheif and libsecret, and meson, blueprint-compiler and gettext for the meson build. RPM Fusion Free adds the codecs Fedora leaves out and the Flatpak runtime has: `libheif-freeworld` (the HEVC decoder for HEIC photos) and the full `ffmpeg` (H.264/HEVC video). When the runtime moves to GNOME 51, move the image to the Fedora release that ships it.
+- **Image:** Fedora 44 with rustup Rust (pinned to the SDK's version), the `-devel` packages for GTK, libadwaita, GStreamer, libheif and libsecret, and meson, blueprint-compiler and gettext for the meson build. RPM Fusion Free adds the codecs Fedora leaves out and the Flatpak runtime has: `libheif-freeworld` (the HEVC decoder for HEIC photos) and the full `ffmpeg` (H.264/HEVC video). When the runtime moves to GNOME 51, move the image to the Fedora release that ships it. Every package and the rustup toolchain have both x86_64 and aarch64 builds, so the image builds natively on ARM hosts such as Apple Silicon under Asahi, with no changes.
 - **Display:** the host's Wayland socket, session bus and accessibility bus are mounted at their host paths, plus `/dev/dri`. There's no X11 fallback.
 - **SELinux:** the container runs with `--security-opt=label=disable`. The confined `container_t` domain may not connect to the compositor's or the bus's socket, and relabelling the sockets with `:z` would change labels on live host session sockets. The container still runs rootless, in a user namespace, and gets only the sockets listed in `devcontainer.json`.
 - **Volumes:** the cargo registry and git caches, `CARGO_TARGET_DIR`, the dev app's data (`~/.local/share`, where libraries live), its GSettings keyfile (`GSETTINGS_BACKEND=keyfile`, so settings never reach the host's dconf) and the `gh` config all survive rebuilds. Run `gh auth login` once inside.
 - **Photos:** the host's `~/Pictures` is mounted read-only at its host path, so a referenced-mode library records the same paths in the container as in the Flatpak. Keep test photos in `~/Pictures/Test`. `.devcontainer/post-create.sh` adds a "Pictures" entry and a "Test photos" bookmark to the file chooser's sidebar.
-- **GPU:** `runArgs` passes `/dev/dri` (Mesa: AMD, Intel, nouveau) and `--device=nvidia.com/gpu=all` for the proprietary NVIDIA driver, which Mesa can't use. Without the NVIDIA device GTK falls back to software rendering (Mesa's `llvmpipe` threads), which works but scrolls noticeably less smoothly than the Flatpak. The NVIDIA device needs a CDI spec on the host, and the container won't start without one, so **delete that line on a host with no NVIDIA GPU**. One-time host setup (the toolkit isn't packaged by Fedora or RPM Fusion):
+- **GPU:** `runArgs` always passes `/dev/dri`, which covers every GPU Mesa drives: Intel, AMD, Apple Silicon under Asahi, nouveau. No setup is needed on those hosts. The proprietary NVIDIA driver is the exception: Mesa can't use it, and without its device GTK falls back to software rendering (Mesa's `llvmpipe` threads), which works but scrolls noticeably less smoothly than the Flatpak. On such a host set `MOMENTS_GPU_DEVICE=nvidia.com/gpu=all` in the environment VS Code starts from; `devcontainer.json` passes it as an extra `--device`. VS Code launched from the desktop doesn't read `~/.bashrc`, so put it in `~/.config/environment.d/moments.conf` and log in again. Rebuild the container after changing it. The NVIDIA device needs a CDI spec on the host, and the container won't start without one. One-time host setup (the toolkit isn't packaged by Fedora or RPM Fusion):
 
   ```
   curl -fsSL https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo \
@@ -37,6 +37,32 @@ Open the repository in VS Code and choose **Reopen in Container**. The setup fol
   ```
 
   Regenerate the spec after every NVIDIA driver update, or the container fails to start with a library version mismatch.
+
+- **Claude Code:** the image has the `claude` binary (from npm, through a build stage, so no Node in the image) with its auto-updater off; `scripts/devcontainer.sh rebuild` brings a newer release. `CLAUDE_CONFIG_DIR` keeps all its state in the `moments-claude` volume at `~/.claude`, so sign in once inside. The host's `~/.claude` isn't shared, so settings and memory start fresh. The container isn't a security boundary for an agent: it has the host session bus, which can run host commands the way `flatpak-spawn --host` does, and SELinux labelling is off. Claude Code's own permission settings still apply.
+
+### From the command line
+
+VS Code is optional. `scripts/devcontainer.sh` drives the same `devcontainer.json` with the dev container CLI. To keep the host lean, the CLI lives in a toolbox that talks to the host's Podman through its socket; the dev container runs beside the toolbox, not inside it. One-time setup:
+
+```
+systemctl --user enable --now podman.socket          # on the host
+toolbox create devtools
+toolbox run -c devtools sudo dnf install -y nodejs24-bin nodejs24-npm-bin podman-remote
+toolbox run -c devtools sudo npm install -g @devcontainers/cli
+toolbox run -c devtools sudo ln -s /usr/bin/podman-remote /usr/local/bin/podman
+toolbox run -c devtools sudo sh -c 'echo "export CONTAINER_HOST=unix://\${XDG_RUNTIME_DIR}/podman/podman.sock" > /etc/profile.d/devtools.sh'
+```
+
+Use Node 24: Fedora's Node 22 segfaults running the CLI on Asahi hosts. Then, from `toolbox enter devtools`:
+
+| Command | What it does |
+|---|---|
+| `scripts/devcontainer.sh up` | Build the image if needed and start the container |
+| `scripts/devcontainer.sh exec make native-build` | Run a command in the workspace (starts the container if needed) |
+| `scripts/devcontainer.sh shell` | Interactive shell in the container |
+| `scripts/devcontainer.sh claude` | Claude Code in the container |
+| `scripts/devcontainer.sh rebuild` | Rebuild without the layer cache (new packages, Rust or Claude Code) and recreate the container |
+| `scripts/devcontainer.sh stop` | Stop the container |
 
 ### Running and debugging natively
 

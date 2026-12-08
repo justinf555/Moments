@@ -10,6 +10,22 @@
 # what the crate features in Cargo.toml need (gtk4 `gnome_50`, libadwaita
 # `v1_9`) and what the org.gnome.Platform//50 runtime ships. When the runtime
 # moves to GNOME 51, move this image to the Fedora release that ships it.
+# Claude Code, for agents working in the container. Its npm package carries a
+# self-contained binary for each platform (x86_64 and aarch64 alike), so npm is
+# only needed to fetch it: this throwaway stage installs it, and the image
+# below copies out the binary alone, without Node. Node 24 because Fedora's
+# Node 22 segfaults running npm-installed CLIs on Asahi (16K-page) hosts.
+#
+# CLAUDE_CODE_VERSION defaults to the newest release at build time. The layer
+# is cached, so a newer one arrives with a rebuild that skips the cache
+# (`scripts/devcontainer.sh rebuild`), or pin a version here.
+FROM registry.fedoraproject.org/fedora:44 AS claude-code
+ARG CLAUDE_CODE_VERSION=latest
+RUN dnf install -y --setopt=install_weak_deps=False nodejs24-bin nodejs24-npm-bin \
+    && npm install -g --prefix /opt/claude-code "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+    && cp -L /opt/claude-code/bin/claude /claude \
+    && /claude --version
+
 FROM registry.fedoraproject.org/fedora:44
 
 # What each group is for:
@@ -74,8 +90,9 @@ RUN useradd -m -u 1000 -s /bin/bash vscode \
     && mkdir -p /home/vscode/.config/gh /home/vscode/.config/glib-2.0 \
         /home/vscode/.cargo/registry /home/vscode/.cargo/git \
         /home/vscode/.cache/cargo-target /home/vscode/.local/share \
+        /home/vscode/.claude \
     && chown -R vscode:vscode /home/vscode/.config /home/vscode/.cargo \
-        /home/vscode/.cache /home/vscode/.local \
+        /home/vscode/.cache /home/vscode/.local /home/vscode/.claude \
     && install -d -o vscode -g vscode /usr/local/rustup
 
 # Rust from rustup rather than Fedora's rust package, to get rust-analyzer and
@@ -113,5 +130,14 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
 # app would write into the host user's dconf database over the shared session
 # bus.
 ENV GSETTINGS_BACKEND=keyfile
+
+# The binary from the claude-code stage, owned by root, so it updates only
+# with the image: the auto-updater is off rather than failing on every start.
+# CLAUDE_CONFIG_DIR puts all of Claude Code's state (settings, sign-in, memory,
+# and the .claude.json that would otherwise sit loose in $HOME) in ~/.claude,
+# which devcontainer.json mounts as a volume so it survives rebuilds.
+COPY --from=claude-code /claude /usr/local/bin/claude
+ENV CLAUDE_CONFIG_DIR=/home/vscode/.claude \
+    DISABLE_AUTOUPDATER=1
 
 WORKDIR /home/vscode
