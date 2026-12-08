@@ -26,12 +26,12 @@ fi
 # Keep this list in step with the paths-ignore lists in
 # .github/workflows/codeql.yml, which can't call this script.
 #
-# Markdown only at the top level and in .github/: a .md file deeper in the
-# tree might one day be embedded in the build.
+# Markdown only at the top level: a .md file deeper in the tree might one
+# day be embedded in the build.
 ignored() {
     case "$1" in
         docs/* | .devcontainer/* | dev/* | scripts/devcontainer.sh | \
-            .github/ISSUE_TEMPLATE/* | .github/*.md | .github/dependabot.yml)
+            .github/ISSUE_TEMPLATE/* | .github/pull_request_template.md | .github/dependabot.yml)
             return 0
             ;;
     esac
@@ -39,11 +39,20 @@ ignored() {
 }
 
 # Three dots: what HEAD changed since it left BASE, not what BASE gained since.
+# No renames, so a move lists both paths: src/x.rs to docs/x.rs still counts.
+# Captured first because a failing command in a process substitution escapes
+# set -e; if the diff fails (BASE no longer shares history with HEAD, say),
+# fail safe.
+if ! files="$(git diff --name-only --no-renames "$base...$head")"; then
+    echo true
+    exit 0
+fi
+
 while IFS= read -r path; do
-    if ! ignored "$path"; then
+    if [[ -n "$path" ]] && ! ignored "$path"; then
         echo true
         exit 0
     fi
-done < <(git diff --name-only "$base...$head")
+done <<<"$files"
 
 echo false
