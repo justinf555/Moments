@@ -17,6 +17,12 @@
 #   exec CMD...   run CMD in the workspace, e.g. `exec make native-build`
 #   stop          stop the container (`up` starts it again)
 #
+# Git identity and signing work as they do in VS Code: the host's SSH agent
+# ($SSH_AUTH_SOCK, the 1Password agent) is mounted into the container, and the
+# host's ~/.gitconfig and ~/.config/git/allowed_signers are copied in on every
+# command, so the host's copies stay the source of truth. The agent mount is
+# set when the container is created: after changing agents, run `rebuild`.
+#
 # DEVCONTAINER_DOCKER_PATH picks the container CLI (default: podman).
 set -euo pipefail
 
@@ -40,10 +46,32 @@ dc() {
     devcontainer "$cmd" --workspace-folder "$workspace" --docker-path "$docker_path" "$@"
 }
 
+# The host's SSH agent, at a fixed path inside the container. Without one on
+# the host, git still works but can't sign or push over SSH.
+agent_target=/tmp/ssh-agent.sock
+up_args=()
+exec_args=()
+if [ -S "${SSH_AUTH_SOCK:-}" ]; then
+    up_args+=(--mount "type=bind,source=$SSH_AUTH_SOCK,target=$agent_target")
+    exec_args+=(--remote-env "SSH_AUTH_SOCK=$agent_target")
+fi
+
+# Copies the host's git config in, as VS Code does when it attaches.
+copy_git_config() {
+    if [ -f ~/.gitconfig ]; then
+        dc exec sh -c 'cat > ~/.gitconfig' < ~/.gitconfig
+    fi
+    if [ -f ~/.config/git/allowed_signers ]; then
+        dc exec sh -c 'mkdir -p ~/.config/git && cat > ~/.config/git/allowed_signers' \
+            < ~/.config/git/allowed_signers
+    fi
+}
+
 # Starts the container first if it isn't running, so every command works
 # from cold. Quiet: `up` prints a JSON result on success.
 ensure_up() {
-    dc up >/dev/null
+    dc up "${up_args[@]}" >/dev/null
+    copy_git_config >/dev/null
 }
 
 [ $# -ge 1 ] || usage
@@ -52,23 +80,25 @@ shift
 
 case "$command" in
     up)
-        dc up "$@"
+        dc up "${up_args[@]}" "$@"
+        copy_git_config
         ;;
     rebuild)
-        dc up --build-no-cache --remove-existing-container "$@"
+        dc up "${up_args[@]}" --build-no-cache --remove-existing-container "$@"
+        copy_git_config
         ;;
     shell)
         ensure_up
-        dc exec bash -l
+        dc exec "${exec_args[@]}" bash -l
         ;;
     claude)
         ensure_up
-        dc exec claude "$@"
+        dc exec "${exec_args[@]}" claude "$@"
         ;;
     exec)
         [ $# -ge 1 ] || usage
         ensure_up
-        dc exec "$@"
+        dc exec "${exec_args[@]}" "$@"
         ;;
     stop)
         ids="$("$docker_path" ps -q --filter "label=devcontainer.local_folder=$workspace")"
