@@ -16,7 +16,8 @@ on:
   pull_request:
     paths-ignore:
       - 'docs/**'
-      - '**.md'
+      - '*.md'
+      - '.github/*.md'
       - '.devcontainer/**'
       - 'dev/**'
       - scripts/devcontainer.sh
@@ -26,7 +27,8 @@ on:
     branches: [main]
     paths-ignore:
       - 'docs/**'
-      - '**.md'
+      - '*.md'
+      - '.github/*.md'
       - '.devcontainer/**'
       - 'dev/**'
       - scripts/devcontainer.sh

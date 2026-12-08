@@ -82,7 +82,9 @@ jobs:
   build-and-test:
     name: Build & test
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    # Fails closed: if the check itself fails, build anyway rather than let a
+    # skip pass the required check.
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.app == 'true')
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
