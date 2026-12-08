@@ -74,13 +74,18 @@ copy_git_config() {
     [ -f ~/.config/git/allowed_signers ] && files+=(.config/git/allowed_signers)
     [ ${#files[@]} -gt 0 ] || return 0
 
-    hash="$(cd ~ && sha256sum "${files[@]}" | sha256sum)"
+    if ! hash="$(cd ~ && sha256sum "${files[@]}" | sha256sum)"; then
+        echo "warning: couldn't read ~/.gitconfig to copy it into the container" >&2
+        return 0
+    fi
     stamp="${XDG_RUNTIME_DIR:-/tmp}/devcontainer-git-config/$id"
     if [ -n "$id" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$hash" ]; then
         return 0
     fi
 
-    if tar -C ~ -cf - "${files[@]}" | dc exec sh -c 'tar -C ~ -xf -' >/dev/null; then
+    # -h follows symlinks (dotfile managers make these), as sha256sum does.
+    if tar -C ~ -chf - "${files[@]}" \
+        | dc exec sh -c 'tar -C ~ --no-same-owner -xf -' >/dev/null; then
         if [ -n "$id" ]; then
             mkdir -p "$(dirname "$stamp")"
             printf '%s\n' "$hash" > "$stamp"
@@ -100,6 +105,8 @@ up_and_copy() {
         printf '%s\n' "$out" >&2
         return 1
     fi
+    # If the JSON format changes and this finds nothing, copy_git_config just
+    # copies every time and writes no stamp.
     id="$(printf '%s\n' "$out" | sed -n 's/.*"containerId":"\([^"]*\)".*/\1/p')"
     copy_git_config "$id"
 }
