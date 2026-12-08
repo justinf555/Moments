@@ -11,10 +11,11 @@ name: Nightly
 # The nightly installs under io.github.justinf555.Moments.Nightly, so it sits
 # alongside a production install rather than replacing it.
 #
-# Runs on every merge to main. The nightly cron is a safety net: if a push
-# build fails for an infrastructure reason, the channel recovers on its own
-# rather than going stale until someone notices. When the last push build did
-# publish, the cron run finds nothing new and skips the build.
+# Runs on every merge to main that changes the app (see the `changed` job).
+# The nightly cron is a safety net: if a push build fails for an
+# infrastructure reason, the channel recovers on its own rather than going
+# stale until someone notices. When the last push build did publish, the
+# cron run finds nothing new and skips the build.
 
 on:
   push:
@@ -30,10 +31,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The `nightly` tag only moves after a successful publish, so on the cron
-  # run it marks the last commit that actually shipped. Skip the build when
-  # that is already main's tip; a failed push build leaves the tag behind,
-  # and the cron then rebuilds as the safety net intended.
+  # The `nightly` tag only moves after a successful publish, so it marks the
+  # last commit that actually shipped. Build only when main has changed
+  # something the app is built from since then: a merge that only touches
+  # docs or the dev container, or a cron run with main already published,
+  # has nothing new to ship. Comparing with the tag rather than the previous
+  # commit means a failed or cancelled build is never lost: the next run
+  # still sees its changes, and the cron rebuilds as the safety net intended.
+  # A manual run always builds.
   changed:
     name: Anything new to publish?
     runs-on: ubuntu-latest
@@ -42,20 +47,23 @@ jobs:
     outputs:
       build: ${{ steps.check.outputs.build }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
       - name: Compare the nightly tag with this commit
         id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BUILD=true
-          if [[ "${{ github.event_name }}" == schedule ]]; then
-            TAGGED="$(gh api "repos/${{ github.repository }}/git/ref/tags/nightly" \
-              --jq .object.sha 2>/dev/null || true)"
-            if [[ "$TAGGED" == "${{ github.sha }}" ]]; then
-              echo "Nightly already built from ${{ github.sha }}; nothing to do."
-              BUILD=false
-            fi
+          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then
+            BUILD=true
+          else
+            TAGGED="$(git rev-parse -q --verify 'refs/tags/nightly^{commit}' || true)"
+            BUILD="$(scripts/ci-affects-app.sh "$TAGGED" "$GITHUB_SHA")"
+          fi
+          if [[ "$BUILD" == false ]]; then
+            echo "Nothing the app is built from has changed since the last nightly; nothing to do."
           fi
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
 

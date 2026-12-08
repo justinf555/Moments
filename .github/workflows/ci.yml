@@ -58,8 +58,31 @@ jobs:
             scripts/check-ai-attribution.sh "$BASE_SHA..$HEAD_SHA" "$RUNNER_TEMP/pr-body.md"
           fi
 
+  # "Build & test" is the required check, so it can't sit behind a `paths:`
+  # filter: a workflow that never starts leaves the check pending and blocks
+  # the merge. A job skipped by its `if:` reports success instead.
+  changes:
+    name: Affects the app?
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.check.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Compare with the base
+        id: check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          APP="$(scripts/ci-affects-app.sh "$BASE_SHA" "$GITHUB_SHA")"
+          echo "Affects the app: $APP"
+          echo "app=$APP" >> "$GITHUB_OUTPUT"
+
   build-and-test:
     name: Build & test
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
@@ -78,7 +101,7 @@ jobs:
   summary:
     name: CI summary
     runs-on: ubuntu-latest
-    needs: [typos, reuse, ai-attribution, build-and-test]
+    needs: [typos, reuse, ai-attribution, changes, build-and-test]
     if: github.event_name == 'pull_request' && always()
 
     steps:
@@ -94,6 +117,6 @@ jobs:
             | Typo check | ${{ needs.typos.result == 'success' && '✅ Pass' || '❌ Fail' }} |
             | REUSE compliance | ${{ needs.reuse.result == 'success' && '✅ Pass' || '❌ Fail' }} |
             | AI attribution | ${{ needs.ai-attribution.result == 'success' && '✅ Pass' || '❌ Fail' }} |
-            | Build & test (fmt + clippy + unit + integration) | ${{ needs.build-and-test.result == 'success' && '✅ Pass' || '❌ Fail' }} |
+            | Build & test (fmt + clippy + unit + integration) | ${{ needs.build-and-test.result == 'success' && '✅ Pass' || needs.build-and-test.result == 'skipped' && needs.changes.result == 'success' && '⏭️ Skipped (no app changes)' || '❌ Fail' }} |
 
             <sub>[full run log](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})</sub>

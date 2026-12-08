@@ -3,10 +3,18 @@
 
 name: Metrics
 
+# The report covers src/ alone, so nothing else changes it. Not a required
+# check, so a filtered-out run can't block a merge.
 on:
   pull_request:
+    paths:
+      - 'src/**'
+      - .github/workflows/metrics.yml
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - .github/workflows/metrics.yml
 
 # Superseded PR runs are cancelled by the next push; every other run (push to
 # main, schedule) gets a group of its own so main commits never queue behind

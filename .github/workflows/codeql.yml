@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: 2026 Justin F
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: CodeQL
+
+# Replaces GitHub's default CodeQL setup, which can't skip paths, so the
+# eight-minute Rust analysis no longer runs for changes that only touch docs
+# or the dev container. The paths match scripts/ci-affects-app.sh. Not a
+# required check, so a filtered-out run can't block a merge; main and the
+# weekly schedule still scan everything.
+#
+# The default setup must be turned off (Settings → Code security → CodeQL
+# analysis → Switch to advanced) for this workflow's uploads to be accepted.
+
+on:
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.devcontainer/**'
+      - 'dev/**'
+      - scripts/devcontainer.sh
+      - '.github/ISSUE_TEMPLATE/**'
+      - .github/dependabot.yml
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.devcontainer/**'
+      - 'dev/**'
+      - scripts/devcontainer.sh
+      - '.github/ISSUE_TEMPLATE/**'
+      - .github/dependabot.yml
+  schedule:
+    - cron: '0 6 * * 1'  # Weekly Monday 6am UTC
+
+# Superseded PR runs are cancelled by the next push; every other run (push to
+# main, schedule) gets a group of its own so main commits never queue behind
+# or get dropped in favour of each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The languages the default setup scanned. None needs a build.
+        language: [actions, python, rust]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      # The category matches the default setup's, so existing alerts carry over.
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
