@@ -5,7 +5,24 @@
 # GStreamer, plus rustup-managed Rust. The app builds and runs here, in a window
 # on the host Wayland session, without Flatpak. CI, the release and nightly
 # bundles and Flathub still build with Flatpak; see docs/dev-environment.md.
+
+# Claude Code, for agents working in the container. Its npm package carries a
+# self-contained binary for each platform (x86_64 and aarch64 alike), so npm is
+# only needed to fetch it: this throwaway stage installs it, and the image
+# below copies out the binary alone, without Node. Node 24 because Fedora's
+# Node 22 segfaults running npm-installed CLIs on Asahi (16K-page) hosts.
 #
+# CLAUDE_CODE_VERSION defaults to the newest release at build time. The layer
+# is cached, so a newer one arrives with a rebuild that skips the cache
+# (`scripts/devcontainer.sh rebuild`), or pin a version here.
+FROM registry.fedoraproject.org/fedora:44 AS claude-code
+ARG CLAUDE_CODE_VERSION=latest
+RUN dnf install -y --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264 \
+        nodejs24-bin nodejs24-npm-bin \
+    && npm install -g --prefix /opt/claude-code "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+    && cp -L /opt/claude-code/bin/claude /claude \
+    && /claude --version
+
 # Fedora 44 because it ships GNOME 50: GTK 4.22 and libadwaita 1.9, which is
 # what the crate features in Cargo.toml need (gtk4 `gnome_50`, libadwaita
 # `v1_9`) and what the org.gnome.Platform//50 runtime ships. When the runtime
@@ -13,7 +30,9 @@
 FROM registry.fedoraproject.org/fedora:44
 
 # What each group is for:
-#   - Tools: git and gh for the PR workflow, sudo for ad-hoc installs.
+#   - Tools: git and gh for the PR workflow, sudo for ad-hoc installs,
+#     wl-clipboard (wl-copy/wl-paste) so terminal tools such as Claude Code
+#     can copy and paste through the host Wayland session.
 #   - Build: gcc and pkgconf for the -sys crates; meson, ninja,
 #     blueprint-compiler, glib2-devel (glib-compile-resources/-schemas) and
 #     gettext (msgfmt) for the meson build that generates src/config.rs, the
@@ -34,7 +53,7 @@ FROM registry.fedoraproject.org/fedora:44
 # slow enough to stall the build. No weak deps keeps out the hundreds of MB that
 # gtk4-devel would otherwise pull in.
 RUN dnf install -y --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264 \
-        git gh openssh-clients sudo which procps-ng findutils tar make curl \
+        git gh openssh-clients sudo which procps-ng findutils tar make curl wl-clipboard \
         gcc pkgconf-pkg-config \
         meson ninja-build blueprint-compiler glib2-devel gettext \
         gtk4-devel libadwaita-devel \
@@ -74,8 +93,9 @@ RUN useradd -m -u 1000 -s /bin/bash vscode \
     && mkdir -p /home/vscode/.config/gh /home/vscode/.config/glib-2.0 \
         /home/vscode/.cargo/registry /home/vscode/.cargo/git \
         /home/vscode/.cache/cargo-target /home/vscode/.local/share \
+        /home/vscode/.claude \
     && chown -R vscode:vscode /home/vscode/.config /home/vscode/.cargo \
-        /home/vscode/.cache /home/vscode/.local \
+        /home/vscode/.cache /home/vscode/.local /home/vscode/.claude \
     && install -d -o vscode -g vscode /usr/local/rustup
 
 # Rust from rustup rather than Fedora's rust package, to get rust-analyzer and
@@ -113,5 +133,14 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
 # app would write into the host user's dconf database over the shared session
 # bus.
 ENV GSETTINGS_BACKEND=keyfile
+
+# The binary from the claude-code stage, owned by root, so it updates only
+# with the image: the auto-updater is off rather than failing on every start.
+# CLAUDE_CONFIG_DIR puts all of Claude Code's state (settings, sign-in, memory,
+# and the .claude.json that would otherwise sit loose in $HOME) in ~/.claude,
+# which devcontainer.json mounts as a volume so it survives rebuilds.
+COPY --from=claude-code /claude /usr/local/bin/claude
+ENV CLAUDE_CONFIG_DIR=/home/vscode/.claude \
+    DISABLE_AUTOUPDATER=1
 
 WORKDIR /home/vscode
