@@ -5,11 +5,7 @@
 # GStreamer, plus rustup-managed Rust. The app builds and runs here, in a window
 # on the host Wayland session, without Flatpak. CI, the release and nightly
 # bundles and Flathub still build with Flatpak; see docs/dev-environment.md.
-#
-# Fedora 44 because it ships GNOME 50: GTK 4.22 and libadwaita 1.9, which is
-# what the crate features in Cargo.toml need (gtk4 `gnome_50`, libadwaita
-# `v1_9`) and what the org.gnome.Platform//50 runtime ships. When the runtime
-# moves to GNOME 51, move this image to the Fedora release that ships it.
+
 # Claude Code, for agents working in the container. Its npm package carries a
 # self-contained binary for each platform (x86_64 and aarch64 alike), so npm is
 # only needed to fetch it: this throwaway stage installs it, and the image
@@ -21,11 +17,16 @@
 # (`scripts/devcontainer.sh rebuild`), or pin a version here.
 FROM registry.fedoraproject.org/fedora:44 AS claude-code
 ARG CLAUDE_CODE_VERSION=latest
-RUN dnf install -y --setopt=install_weak_deps=False nodejs24-bin nodejs24-npm-bin \
+RUN dnf install -y --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264 \
+        nodejs24-bin nodejs24-npm-bin \
     && npm install -g --prefix /opt/claude-code "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
     && cp -L /opt/claude-code/bin/claude /claude \
     && /claude --version
 
+# Fedora 44 because it ships GNOME 50: GTK 4.22 and libadwaita 1.9, which is
+# what the crate features in Cargo.toml need (gtk4 `gnome_50`, libadwaita
+# `v1_9`) and what the org.gnome.Platform//50 runtime ships. When the runtime
+# moves to GNOME 51, move this image to the Fedora release that ships it.
 FROM registry.fedoraproject.org/fedora:44
 
 # What each group is for:

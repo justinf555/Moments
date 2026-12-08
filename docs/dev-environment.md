@@ -38,7 +38,7 @@ Open the repository in VS Code and choose **Reopen in Container**. The setup fol
 
   Regenerate the spec after every NVIDIA driver update, or the container fails to start with a library version mismatch.
 
-- **Claude Code:** the image has the `claude` binary (from npm, through a build stage, so no Node in the image) with its auto-updater off; `scripts/devcontainer.sh rebuild` brings a newer release. `CLAUDE_CONFIG_DIR` keeps all its state in the `moments-claude` volume at `~/.claude`, so sign in once inside. The host's `~/.claude` isn't shared, so settings and memory start fresh. The container isn't a security boundary for an agent: it has the host session bus, which can run host commands the way `flatpak-spawn --host` does, and SELinux labelling is off. Claude Code's own permission settings still apply.
+- **Claude Code:** the image has the `claude` binary (from npm, through a build stage, so no Node in the image) with its auto-updater off. It isn't pinned: a build takes the newest release on npm, so `scripts/devcontainer.sh rebuild` brings a newer one, and a broken release would arrive the same way. To hold one back, set `CLAUDE_CODE_VERSION` in the Containerfile to a known-good version. `CLAUDE_CONFIG_DIR` keeps all its state in the `moments-claude` volume at `~/.claude`, so sign in once inside. The host's `~/.claude` isn't shared, so settings and memory start fresh. The container isn't a security boundary for an agent: it has the host session bus, which can run host commands the way `flatpak-spawn --host` does, and SELinux labelling is off. Claude Code's own permission settings still apply.
 
 ### From the command line
 
