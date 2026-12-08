@@ -19,9 +19,13 @@
 #
 # Git identity and signing work as they do in VS Code: the host's SSH agent
 # ($SSH_AUTH_SOCK, the 1Password agent) is mounted into the container, and the
-# host's ~/.gitconfig and ~/.config/git/allowed_signers are copied in on every
-# command, so the host's copies stay the source of truth. The agent mount is
-# set when the container is created: after changing agents, run `rebuild`.
+# host's ~/.gitconfig and ~/.config/git/allowed_signers are copied in, so the
+# host's copies stay the source of truth. The copy happens when the container
+# is new or those files have changed on the host, and then replaces the
+# container's copies: make lasting git config changes on the host, since one
+# made with `git config --global` in the container is lost at the next copy.
+# The agent mount is set when the container is created: after changing agents,
+# run `rebuild`.
 #
 # DEVCONTAINER_DOCKER_PATH picks the container CLI (default: podman).
 set -euo pipefail
@@ -56,22 +60,54 @@ if [ -S "${SSH_AUTH_SOCK:-}" ]; then
     exec_args+=(--remote-env "SSH_AUTH_SOCK=$agent_target")
 fi
 
-# Copies the host's git config in, as VS Code does when it attaches.
+# Copies the host's git config in, as VS Code does when it attaches: both
+# files in one tar stream, so one `devcontainer exec`. A stamp file per
+# container (under $XDG_RUNTIME_DIR, so it's cleared at logout) holds a hash of
+# what was last copied, and the copy is skipped while the host's files match
+# it, which saves the exec on most commands. A failed copy warns rather than
+# stopping the command: git still runs, just without the host's identity.
+#
+# Usage: copy_git_config CONTAINER_ID
 copy_git_config() {
-    if [ -f ~/.gitconfig ]; then
-        dc exec sh -c 'cat > ~/.gitconfig' < ~/.gitconfig
+    local id="$1" files=() hash stamp
+    [ -f ~/.gitconfig ] && files+=(.gitconfig)
+    [ -f ~/.config/git/allowed_signers ] && files+=(.config/git/allowed_signers)
+    [ ${#files[@]} -gt 0 ] || return 0
+
+    hash="$(cd ~ && sha256sum "${files[@]}" | sha256sum)"
+    stamp="${XDG_RUNTIME_DIR:-/tmp}/devcontainer-git-config/$id"
+    if [ -n "$id" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$hash" ]; then
+        return 0
     fi
-    if [ -f ~/.config/git/allowed_signers ]; then
-        dc exec sh -c 'mkdir -p ~/.config/git && cat > ~/.config/git/allowed_signers' \
-            < ~/.config/git/allowed_signers
+
+    if tar -C ~ -cf - "${files[@]}" | dc exec sh -c 'tar -C ~ -xf -' >/dev/null; then
+        if [ -n "$id" ]; then
+            mkdir -p "$(dirname "$stamp")"
+            printf '%s\n' "$hash" > "$stamp"
+        fi
+    else
+        echo "warning: couldn't copy ~/.gitconfig into the container" >&2
     fi
 }
 
+# Runs `devcontainer up` with ARGS, then copies the git config in. Quiet on
+# success; on failure it prints up's JSON result, which carries the error.
+#
+# Usage: up_and_copy [ARGS...]
+up_and_copy() {
+    local out id
+    if ! out="$(dc up "${up_args[@]}" "$@")"; then
+        printf '%s\n' "$out" >&2
+        return 1
+    fi
+    id="$(printf '%s\n' "$out" | sed -n 's/.*"containerId":"\([^"]*\)".*/\1/p')"
+    copy_git_config "$id"
+}
+
 # Starts the container first if it isn't running, so every command works
-# from cold. Quiet: `up` prints a JSON result on success.
+# from cold.
 ensure_up() {
-    dc up "${up_args[@]}" >/dev/null
-    copy_git_config >/dev/null
+    up_and_copy
 }
 
 [ $# -ge 1 ] || usage
@@ -80,12 +116,12 @@ shift
 
 case "$command" in
     up)
-        dc up "${up_args[@]}" "$@"
-        copy_git_config
+        up_and_copy "$@"
+        echo "Container is up."
         ;;
     rebuild)
-        dc up "${up_args[@]}" --build-no-cache --remove-existing-container "$@"
-        copy_git_config
+        up_and_copy --build-no-cache --remove-existing-container "$@"
+        echo "Container rebuilt and up."
         ;;
     shell)
         ensure_up
