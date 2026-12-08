@@ -191,12 +191,13 @@ See `docs/design-release-channels.md` for the design. In short:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | PRs, pushes to `main` | REUSE, typos and AI-attribution checks, then **Build & test**: a Flatpak build of `build-aux/…ci.json` with `--run-tests` (fmt, clippy, unit and integration tests through meson `test()` targets). Build & test is the required check, so the workflow deliberately has no path filters. |
-| `security.yml` | PRs that touch `Cargo.toml`, `Cargo.lock`, `deny.toml` or audit config; pushes to `main`; weekly | `cargo audit` and `cargo deny`. Not a required check. (CodeQL runs through GitHub's default setup, not a workflow file.) |
-| `metrics.yml` | PRs, pushes to `main` | Code complexity report as a sticky PR comment |
+| `ci.yml` | PRs, pushes to `main` | REUSE, typos and AI-attribution checks, then **Build & test**: a Flatpak build of `build-aux/…ci.json` with `--run-tests` (fmt, clippy, unit and integration tests through meson `test()` targets). Build & test is the required check, so the workflow has no path filters; instead an *Affects the app?* job runs `scripts/ci-affects-app.sh` and Build & test is skipped (which counts as passing) when a change only touches `docs/`, top-level Markdown, `.devcontainer/`, `dev/`, `scripts/devcontainer.sh` or GitHub's issue templates and Dependabot config. To make CI build for one of those paths, take it out of that script's list. |
+| `security.yml` | PRs that touch `Cargo.toml`, `Cargo.lock`, `deny.toml` or audit config; pushes to `main`; weekly | `cargo audit` and `cargo deny`. Not a required check. |
+| `codeql.yml` | PRs and pushes to `main`, except those touching only the paths `ci-affects-app.sh` ignores; weekly | CodeQL for Actions, Python and Rust. Replaces GitHub's default setup, which can't skip paths; that setup must stay off or the uploads are rejected. Not a required check. |
+| `metrics.yml` | PRs and pushes to `main` that touch `src/` | Code complexity report as a sticky PR comment |
 | `bundle.yml` | reusable, `workflow_dispatch` | Runs `make bundle` in the Flathub CI container for a `channel` input (`release` or `nightly`) and uploads `flatpak-bundle-<channel>`. Use `workflow_dispatch` to smoke-test a bundle build. |
 | `release.yml` | merged `release/v*` PR | Tags, creates the GitHub Release, and attaches the bundle |
-| `nightly.yml` | push to `main`, daily cron | Builds the nightly bundle and edits the rolling `nightly` release in place, so the URL never 404s. Skips the build when nothing new has landed. |
+| `nightly.yml` | push to `main`, daily cron | Builds the nightly bundle and edits the rolling `nightly` release in place, so the URL never 404s. Skips the build when nothing the app is built from has changed since the `nightly` tag (`scripts/ci-affects-app.sh`), so a docs-only merge publishes nothing. A manual run always builds. |
 | `claude-code-review.yml` | PR opened / updated | Automated review comment |
 | `claude.yml` | issue and PR comments, reviews, issue opened or assigned | Responds when Claude is mentioned |
 | `dependabot-auto-merge.yml` | Dependabot PRs | Turns on auto-merge (squash) for auto-tier dependency PRs; see below |

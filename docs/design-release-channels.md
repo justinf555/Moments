@@ -101,9 +101,12 @@ source paths (`"path": ".."`) resolve relative to the manifest's own directory.
 
 `nightly.yml` runs on every push to `main`, plus a daily cron as a safety net so
 the channel recovers on its own if a push build fails for an infrastructure
-reason. It calls the existing `bundle.yml` with `channel: nightly` and republishes
-the result to a **rolling `nightly` prerelease**, so the download URL never
-changes:
+reason. Either way it builds only when something the app is built from has
+changed since the `nightly` tag, the last commit that actually shipped
+(`scripts/ci-affects-app.sh`): a merge that only touches docs or the dev
+container publishes nothing. A manual dispatch always builds. It calls the
+existing `bundle.yml` with `channel: nightly` and republishes the result to a
+**rolling `nightly` prerelease**, so the download URL never changes:
 
 ```
 https://github.com/justinf555/Moments/releases/download/nightly/moments-nightly-x86_64.flatpak
