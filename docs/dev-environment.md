@@ -64,6 +64,8 @@ Use Node 24: Fedora's Node 22 segfaults running the CLI on Asahi hosts. Then, fr
 | `scripts/devcontainer.sh rebuild` | Rebuild without the layer cache (new packages, Rust or Claude Code) and recreate the container |
 | `scripts/devcontainer.sh stop` | Stop the container |
 
+Git identity and signing work as they do in VS Code. The script mounts the host's SSH agent (`$SSH_AUTH_SOCK`, here the 1Password agent) at `/tmp/ssh-agent.sock` and copies the host's `~/.gitconfig` and `~/.config/git/allowed_signers` in on every command, so commits get your name, email and SSH signature. The agent mount is set when the container is created: after changing agents, run `scripts/devcontainer.sh rebuild`. The container's `label=disable` (see SELinux above) is also what lets it connect to the agent's socket.
+
 ### Running and debugging natively
 
 | Command | What it does |
