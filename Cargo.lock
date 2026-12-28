@@ -823,11 +823,12 @@ dependencies = [
 
 [[package]]
 name = "gettext-rs"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9df5e3fa8c077b15fdfa8ce130e2bc73d663b8aaa6d51b71421b8659980b1d80"
+checksum = "e2e3f1878b8f6a5e40c08523d0450e9fa158fec184775363b4da84bfe5366075"
 dependencies = [
  "gettext-sys",
+ "libc",
  "locale_config",
 ]
 
@@ -1766,9 +1767,9 @@ dependencies = [
 
 [[package]]
 name = "kamadak-exif"
-version = "0.6.1"
+version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1130d80c7374efad55a117d715a3af9368f0fa7a2c54573afc15a188cd984837"
+checksum = "8772c92c0f41c4a672cbdee6728253e5ae8fcc1c5eb5c6c676579565684bbf68"
 dependencies = [
  "mutate_once",
 ]
@@ -1860,9 +1861,9 @@ dependencies = [
 
 [[package]]
 name = "libheif-rs"
-version = "3.0.0"
+version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eeba013228b7f744e2ede32bbc4ea9056a9a27910e2ff61fdb146f94ed89f7ea"
+checksum = "aebe04503f201f8ba14047bb9b03f2c9ea0ad2a84b9e8ef0b86c21427859bc6c"
 dependencies = [
  "cfg-if",
  "enumn",
@@ -1874,13 +1875,13 @@ dependencies = [
 
 [[package]]
 name = "libheif-sys"
-version = "5.3.1+1.23.1"
+version = "5.4.0+1.23.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f554864c5f34c7f285ff6acdcadb64bcc2a3de1609e9135cec702c5edc703864"
+checksum = "5f8febebd36ccbd51e3435d04bba3c80fa8284adaa5d7b821a837e8f4d13f7d7"
 dependencies = [
  "cfg-if",
  "libc",
- "system-deps 8.0.0",
+ "system-deps 10.0.0",
  "vcpkg",
  "walkdir",
 ]
@@ -3432,9 +3433,9 @@ dependencies = [
 
 [[package]]
 name = "system-deps"
-version = "8.0.0"
+version = "9.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83779a5c956bcb6ba627a4ecf0a9d7625db47d7537e0892d97f712ac995648a3"
+checksum = "db551ad38aac61d5e0343e0eeeb0163be3115c4e23b6a025959570ee0c03c67d"
 dependencies = [
  "cfg-expr",
  "heck",
@@ -3445,9 +3446,9 @@ dependencies = [
 
 [[package]]
 name = "system-deps"
-version = "9.0.1"
+version = "10.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db551ad38aac61d5e0343e0eeeb0163be3115c4e23b6a025959570ee0c03c67d"
+checksum = "3974f72a9ffbcd74f65488dca4296bf2bc1b41246e7531201a3ce046de6a539c"
 dependencies = [
  "cfg-expr",
  "heck",
@@ -3957,12 +3958,14 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "walkdir"
-version = "2.5.0"
+version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b"
+checksum = "d99cfc326f8bdfc7d9b8db9c2f02873a493eb56853f75a568893b4a9eaa843c2"
 dependencies = [
+ "cc",
+ "libc",
  "same-file",
- "winapi-util",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
